@@ -1,0 +1,44 @@
+{
+    "name": "bytezoro/bytezoro-notify",
+    "description": "A flexible Laravel notification package for email, SMS, in-app, and push notifications.",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.2",
+        "illuminate/database": "^10.0|^11.0|^12.0|^13.0",
+        "illuminate/http": "^10.0|^11.0|^12.0|^13.0",
+        "illuminate/mail": "^10.0|^11.0|^12.0|^13.0",
+        "illuminate/notifications": "^10.0|^11.0|^12.0|^13.0",
+        "illuminate/routing": "^10.0|^11.0|^12.0|^13.0",
+        "illuminate/support": "^10.0|^11.0|^12.0|^13.0"
+    },
+    "require-dev": {
+        "orchestra/testbench": "^8.0|^9.0|^10.0|^11.0",
+        "phpunit/phpunit": "^10.0|^11.0|^12.0"
+    },
+    "scripts": {
+        "test": "phpunit"
+    },
+    "autoload": {
+        "psr-4": {
+            "Bytezoro\\Notify\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Bytezoro\\Notify\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Bytezoro\\Notify\\NotificationServiceProvider"
+            ],
+            "aliases": {
+                "Notify": "Bytezoro\\Notify\\Facades\\Notify"
+            }
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
