@@ -2,14 +2,14 @@
 
 namespace Bytezoro\Notify\Http\Controllers;
 
-use Bytezoro\Notify\Services\ProviderSettings;
 use Bytezoro\Notify\Models\NotificationProviderSetting;
+use Bytezoro\Notify\Services\ProviderSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-use Illuminate\View\View;
 use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
 
 class ProviderSettingsController
 {
@@ -35,6 +35,15 @@ class ProviderSettingsController
 
         return redirect()->route('bytezoro-notify.settings.index')
             ->with('status', ucfirst($channel).' provider settings saved.');
+    }
+
+    public function destroy(string $channel): RedirectResponse
+    {
+        $this->assertChannel($channel);
+        $this->settings->remove($channel);
+
+        return redirect()->route('bytezoro-notify.settings.index')
+            ->with('status', ucfirst($channel).' provider settings removed.');
     }
 
     public function apiUpdate(Request $request, string $channel): JsonResponse
@@ -70,29 +79,31 @@ class ProviderSettingsController
             'enabled' => ['sometimes', 'boolean'],
         ]);
 
-        $current = $this->settings->forChannel($channel, false);
-        $credentials = $current?->provider === $validated['provider']
-            ? ($current->credentials ?? [])
-            : [];
-        foreach ($validated['credentials'] ?? [] as $key => $value) {
-            if ($value !== null && $value !== '') {
-                $credentials[$key] = $value;
-            }
-        }
-
         $fields = config("notifications.provider_fields.{$channel}.{$validated['provider']}", []);
-        foreach (array_keys($validated['credentials'] ?? []) as $key) {
+        $submittedCredentials = $validated['credentials'] ?? [];
+
+        foreach ($submittedCredentials as $key => $value) {
             if (! array_key_exists($key, $fields)) {
                 throw ValidationException::withMessages([
                     "credentials.{$key}" => 'This credential field is not supported for the selected provider.',
                 ]);
             }
-        }
-        foreach ($validated['credentials'] ?? [] as $key => $value) {
-            if (! is_string($value)) {
+
+            if ($value !== null && ! is_string($value)) {
                 throw ValidationException::withMessages([
                     "credentials.{$key}" => 'Credential values must be strings.',
                 ]);
+            }
+        }
+
+        $current = $this->settings->forChannel($channel, false);
+        $credentials = $current?->provider === $validated['provider']
+            ? ($current->credentials ?? [])
+            : [];
+
+        foreach ($submittedCredentials as $key => $value) {
+            if ($value !== null && $value !== '') {
+                $credentials[$key] = $value;
             }
         }
 
@@ -117,17 +128,26 @@ class ProviderSettingsController
         $data = [];
 
         foreach (['sms', 'push'] as $channel) {
-            $setting = $this->settings->forChannel($channel, false);
-            $provider = $setting?->provider ?? config("notifications.provider_defaults.{$channel}");
-            $credentials = $setting?->credentials
-                ?? (is_string($provider) ? config("notifications.credentials.{$channel}.{$provider}", []) : []);
-            $credentialStatus = $this->credentialStatus($credentials);
+            $ownSetting = $this->settings->forChannel($channel, false);
+            $effectiveSetting = $ownSetting ?? $this->settings->forChannel($channel, true);
+            $provider = $effectiveSetting?->provider ?? config("notifications.provider_defaults.{$channel}");
+            $configCredentials = $effectiveSetting === null && is_string($provider)
+                ? config("notifications.credentials.{$channel}.{$provider}", [])
+                : [];
+            $ownCredentials = $ownSetting?->credentials ?? $configCredentials;
+            $credentialStatus = $this->credentialStatus($ownCredentials);
+            $effectiveCredentialStatus = $effectiveSetting !== null
+                ? $this->credentialStatus($effectiveSetting->credentials ?? [])
+                : $credentialStatus;
+
             $data[$channel] = [
                 'providers' => config("notifications.provider_fields.{$channel}", []),
                 'provider_labels' => config("notifications.provider_labels.{$channel}", []),
                 'provider' => $provider,
-                'enabled' => $setting?->enabled ?? ($provider !== null && $credentialStatus !== []),
-                'configured' => $setting !== null || $credentialStatus !== [],
+                'enabled' => $effectiveSetting?->enabled ?? ($provider !== null && $effectiveCredentialStatus !== []),
+                'configured' => $effectiveSetting !== null || $effectiveCredentialStatus !== [],
+                'has_saved_setting' => $ownSetting !== null,
+                'inherited' => $ownSetting === null && $effectiveSetting !== null,
                 'credentials' => $credentialStatus,
             ];
         }

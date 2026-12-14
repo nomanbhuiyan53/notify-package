@@ -11,6 +11,9 @@
         input, select, textarea { box-sizing: border-box; padding: .6rem; width: 100%; }
         button { cursor: pointer; margin-top: 1rem; padding: .6rem 1rem; }
         .status { background: #e7f8e7; padding: .75rem; }
+        .note { color: #555; font-size: .9rem; margin: .5rem 0; }
+        .actions { display: flex; gap: .75rem; align-items: center; }
+        .danger { background: #fff0f0; border: 1px solid #d99; color: #900; }
     </style>
 </head>
 <body>
@@ -29,10 +32,13 @@
         </div>
     @endif
     @foreach ($channels as $channel => $settings)
-        <form method="post" action="{{ route('bytezoro-notify.settings.update', $channel) }}">
-            @csrf
-            <fieldset>
-                <legend>{{ ucfirst($channel) }}</legend>
+        <fieldset>
+            <legend>{{ ucfirst($channel) }}</legend>
+            @if (!empty($settings['inherited']))
+                <p class="note">Currently inheriting global settings ({{ $settings['provider_labels'][$settings['provider']] ?? $settings['provider'] }}). Save below to override for this tenant.</p>
+            @endif
+            <form method="post" action="{{ route('bytezoro-notify.settings.update', $channel) }}">
+                @csrf
                 <label for="{{ $channel }}-provider">Provider</label>
                 <select id="{{ $channel }}-provider" name="provider" required>
                     @foreach ($settings['providers'] as $provider => $fields)
@@ -46,7 +52,7 @@
                         @foreach ($fields as $key => $field)
                             <label for="{{ $channel }}-{{ $provider }}-{{ $key }}">
                                 {{ $field['label'] }}
-                                @if (!empty($settings['credentials'][$key]))
+                                @if ($settings['provider'] === $provider && !empty($settings['credentials'][$key]))
                                     (already saved; leave blank to keep)
                                 @endif
                             </label>
@@ -67,9 +73,18 @@
                     <input type="checkbox" name="enabled" value="1" style="width:auto" @checked($settings['enabled'])>
                     Enable provider
                 </label>
-                <button type="submit">Save {{ $channel }} settings</button>
-            </fieldset>
-        </form>
+                <div class="actions">
+                    <button type="submit">Save {{ $channel }} settings</button>
+                </div>
+            </form>
+            @if (!empty($settings['has_saved_setting']))
+                <form method="post" action="{{ route('bytezoro-notify.settings.destroy', $channel) }}">
+                    @csrf
+                    @method('DELETE')
+                    <button type="submit" class="danger">Remove {{ $channel }} settings</button>
+                </form>
+            @endif
+        </fieldset>
     @endforeach
     <script>
         document.querySelectorAll('fieldset').forEach((fieldset) => {

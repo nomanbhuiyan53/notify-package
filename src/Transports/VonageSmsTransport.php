@@ -3,27 +3,24 @@
 namespace Bytezoro\Notify\Transports;
 
 use Bytezoro\Notify\Contracts\ProviderTransport;
-use Illuminate\Support\Facades\Http;
-use InvalidArgumentException;
+use Bytezoro\Notify\Transports\Concerns\InteractsWithProviderHttp;
 use RuntimeException;
 
 class VonageSmsTransport implements ProviderTransport
 {
+    use InteractsWithProviderHttp;
+
     public function sendWithCredentials(mixed $recipient, array $payload, array $credentials): void
     {
-        foreach (['api_key', 'api_secret', 'from'] as $key) {
-            if (! isset($credentials[$key]) || $credentials[$key] === '') {
-                throw new InvalidArgumentException("The Vonage provider requires [{$key}].");
-            }
-        }
+        $this->requireCredentials($credentials, ['api_key', 'api_secret', 'from'], 'Vonage');
 
-        foreach ((array) $recipient as $phoneNumber) {
-            $response = Http::post('https://rest.nexmo.com/sms/json', [
+        $this->eachRecipient($recipient, function ($phoneNumber) use ($credentials, $payload): void {
+            $response = $this->http()->post('https://rest.nexmo.com/sms/json', [
                 'api_key' => $credentials['api_key'],
                 'api_secret' => $credentials['api_secret'],
                 'from' => $credentials['from'],
-                'to' => $phoneNumber,
-                'text' => $payload['body'] ?? '',
+                'to' => (string) $phoneNumber,
+                'text' => (string) ($payload['body'] ?? ''),
             ])->throw();
 
             foreach ($response->json('messages', []) as $message) {
@@ -31,6 +28,6 @@ class VonageSmsTransport implements ProviderTransport
                     throw new RuntimeException('Vonage rejected an SMS message (status '.$message['status'].').');
                 }
             }
-        }
+        });
     }
 }

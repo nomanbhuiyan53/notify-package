@@ -3,36 +3,31 @@
 namespace Bytezoro\Notify\Transports;
 
 use Bytezoro\Notify\Contracts\ProviderTransport;
-use Illuminate\Support\Facades\Http;
-use InvalidArgumentException;
+use Bytezoro\Notify\Transports\Concerns\InteractsWithProviderHttp;
 
 class TwilioSmsTransport implements ProviderTransport
 {
+    use InteractsWithProviderHttp;
+
     public function sendWithCredentials(mixed $recipient, array $payload, array $credentials): void
     {
-        $this->requireCredentials($credentials, ['account_sid', 'auth_token', 'from']);
+        $this->requireCredentials($credentials, ['account_sid', 'auth_token', 'from'], 'Twilio');
 
-        foreach ((array) $recipient as $phoneNumber) {
-            Http::asForm()
+        $endpoint = sprintf(
+            'https://api.twilio.com/2010-04-01/Accounts/%s/Messages.json',
+            rawurlencode($credentials['account_sid']),
+        );
+
+        $this->eachRecipient($recipient, function ($phoneNumber) use ($credentials, $endpoint, $payload): void {
+            $this->http()
+                ->asForm()
                 ->withBasicAuth($credentials['account_sid'], $credentials['auth_token'])
-                ->post(sprintf(
-                    'https://api.twilio.com/2010-04-01/Accounts/%s/Messages.json',
-                    rawurlencode($credentials['account_sid']),
-                ), [
-                    'To' => $phoneNumber,
+                ->post($endpoint, [
+                    'To' => (string) $phoneNumber,
                     'From' => $credentials['from'],
-                    'Body' => $payload['body'] ?? '',
+                    'Body' => (string) ($payload['body'] ?? ''),
                 ])
                 ->throw();
-        }
-    }
-
-    protected function requireCredentials(array $credentials, array $keys): void
-    {
-        foreach ($keys as $key) {
-            if (! isset($credentials[$key]) || $credentials[$key] === '') {
-                throw new InvalidArgumentException("The Twilio provider requires [{$key}].");
-            }
-        }
+        });
     }
 }

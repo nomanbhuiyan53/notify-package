@@ -154,6 +154,10 @@ class ProviderSettings
 
     public function remove(string $channel): void
     {
+        if (! Schema::hasTable('notification_provider_settings')) {
+            return;
+        }
+
         $tenantId = $this->tenantId();
         $scope = $tenantId === null ? 'global' : 'tenant:'.(string) $tenantId;
         $query = NotificationProviderSetting::query()

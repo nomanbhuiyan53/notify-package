@@ -65,10 +65,18 @@ class NotificationServiceProvider extends ServiceProvider
                 ->group(function (): void {
                     Route::get('/', [Http\Controllers\NotificationController::class, 'index'])
                         ->name('index');
+                    Route::get('/unread-count', [Http\Controllers\NotificationController::class, 'unreadCount'])
+                        ->name('unread-count');
                     Route::patch('/read-all', [Http\Controllers\NotificationController::class, 'markAllAsRead'])
                         ->name('read-all');
                     Route::patch('/{id}/read', [Http\Controllers\NotificationController::class, 'markAsRead'])
                         ->name('read');
+                    Route::patch('/{id}/unread', [Http\Controllers\NotificationController::class, 'markAsUnread'])
+                        ->name('unread');
+                    Route::delete('/', [Http\Controllers\NotificationController::class, 'destroyAll'])
+                        ->name('destroy-all');
+                    Route::delete('/{id}', [Http\Controllers\NotificationController::class, 'destroy'])
+                        ->name('destroy');
                 });
         }
 
@@ -81,6 +89,7 @@ class NotificationServiceProvider extends ServiceProvider
                 ->group(function () use ($settingsController): void {
                     Route::get('/', [$settingsController, 'index'])->name('index');
                     Route::post('/{channel}', [$settingsController, 'update'])->name('update');
+                    Route::delete('/{channel}', [$settingsController, 'destroy'])->name('destroy');
                 });
         }
 

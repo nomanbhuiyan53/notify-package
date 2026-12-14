@@ -114,6 +114,30 @@ To send the same notification to multiple users:
 Notify::send([$userA, $userB], $message);
 ```
 
+### Queueing and channel overrides
+
+Queue a notification explicitly, or force synchronous delivery:
+
+```php
+Notify::queue($user, $message->onQueue('notifications'));
+// Or use $message->queued() with $user->notify(...)
+Notify::sendNow($user, $message);
+```
+
+You can also customize per-channel content on `NotificationMessage`:
+
+```php
+NotificationMessage::make('Order shipped')
+    ->body('Your order #123 is on its way.')
+    ->smsBody('Order #123 shipped.')
+    ->mailSubject('Order #123 Update')
+    ->mailAction('Track order', 'https://example.com/orders/123')
+    ->push(['sound' => 'default'])
+    ->channels('mail', 'in-app', 'sms', 'push');
+```
+
+Standard Laravel `Notification` classes can also use `'sms'` and `'push'` channels by defining `toSms($notifiable)` or `toPush($notifiable)` (falling back to `toArray($notifiable)`).
+
 ## Choose notification channels
 
 | Channel | What it does | What to configure |
@@ -183,7 +207,7 @@ Use the following credential keys for other providers:
 | Provider | Credential keys |
 |---|---|
 | Vonage | `api_key`, `api_secret`, `from` |
-| SSL Wireless | `api_token`, `sid` |
+| SSL Wireless | `api_token`, `sid` (optional: `sender_id`, `endpoint`) |
 | Firebase FCM | `service_account` — a service account JSON string |
 | OneSignal | `app_id`, `api_key` |
 | Pusher Beams | `instance_id`, `secret_key` |
@@ -208,9 +232,13 @@ Use these default endpoints to display notifications for the signed-in user in y
 
 | Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/api/notifications?per_page=20` | Returns a paginated list of the user's notifications |
+| `GET` | `/api/notifications?per_page=20` | Returns a paginated list (supports `?status=unread|read` or `?unread=1`) and `unread_count` |
+| `GET` | `/api/notifications/unread-count` | Returns `{ "unread_count": ... }` for the signed-in user |
 | `PATCH` | `/api/notifications/{id}/read` | Marks one notification as read |
+| `PATCH` | `/api/notifications/{id}/unread` | Marks one notification as unread |
 | `PATCH` | `/api/notifications/read-all` | Marks all of the user's unread notifications as read |
+| `DELETE` | `/api/notifications/{id}` | Deletes one notification |
+| `DELETE` | `/api/notifications` | Deletes all notifications (pass `?status=read` to delete only read ones) |
 
 The API only returns notifications belonging to the authenticated user; a user cannot mark another user's notification as read. Requests must use your app's configured authentication. The default middleware is `api` and `auth`. For Sanctum, publish the config and set `notifications.api.middleware` to `['api', 'auth:sanctum']`.
 

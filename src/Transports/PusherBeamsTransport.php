@@ -3,18 +3,15 @@
 namespace Bytezoro\Notify\Transports;
 
 use Bytezoro\Notify\Contracts\ProviderTransport;
-use Illuminate\Support\Facades\Http;
-use InvalidArgumentException;
+use Bytezoro\Notify\Transports\Concerns\InteractsWithProviderHttp;
 
 class PusherBeamsTransport implements ProviderTransport
 {
+    use InteractsWithProviderHttp;
+
     public function sendWithCredentials(mixed $recipient, array $payload, array $credentials): void
     {
-        foreach (['instance_id', 'secret_key'] as $key) {
-            if (! isset($credentials[$key]) || $credentials[$key] === '') {
-                throw new InvalidArgumentException("Pusher Beams requires [{$key}].");
-            }
-        }
+        $this->requireCredentials($credentials, ['instance_id', 'secret_key'], 'Pusher Beams');
 
         $instanceId = $credentials['instance_id'];
         $url = sprintf(
@@ -23,41 +20,56 @@ class PusherBeamsTransport implements ProviderTransport
             rawurlencode($instanceId),
         );
 
-        Http::withToken($this->token($instanceId, $credentials['secret_key']))
+        $title = (string) ($payload['title'] ?? '');
+        $bodyText = (string) ($payload['body'] ?? '');
+        $data = is_array($payload['data'] ?? null) ? $payload['data'] : [];
+
+        $fcm = [
+            'notification' => [
+                'title' => $title,
+                'body' => $bodyText,
+            ],
+        ];
+
+        if ($data !== []) {
+            $fcm['data'] = $this->stringifyMap($data);
+        }
+
+        $webNotification = [
+            'title' => $title,
+            'body' => $bodyText,
+        ];
+
+        if (! empty($payload['url'])) {
+            $webNotification['deep_link'] = (string) $payload['url'];
+        }
+
+        $web = ['notification' => $webNotification];
+        $webData = array_filter(
+            $data,
+            static fn ($value, $key): bool => $key !== 'pusher',
+            ARRAY_FILTER_USE_BOTH,
+        );
+
+        if ($webData !== []) {
+            $web['data'] = $webData;
+        }
+
+        $this->http()
+            ->withToken($credentials['secret_key'])
             ->post($url, [
-                'interests' => array_values((array) $recipient),
-                'publish' => [
-                    'apns' => [
-                        'aps' => [
-                            'alert' => [
-                                'title' => $payload['title'] ?? '',
-                                'body' => $payload['body'] ?? '',
-                            ],
+                'interests' => array_values(array_map('strval', (array) $recipient)),
+                'apns' => [
+                    'aps' => [
+                        'alert' => [
+                            'title' => $title,
+                            'body' => $bodyText,
                         ],
-                    ],
-                    'fcm' => [
-                        'notification' => [
-                            'title' => $payload['title'] ?? '',
-                            'body' => $payload['body'] ?? '',
-                        ],
-                        'data' => $payload['data'] ?? [],
                     ],
                 ],
+                'fcm' => $fcm,
+                'web' => $web,
             ])
             ->throw();
-    }
-
-    protected function token(string $instanceId, string $secretKey): string
-    {
-        $encode = static fn (string $value): string => rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
-        $header = $encode(json_encode(['alg' => 'HS256', 'typ' => 'JWT'], JSON_THROW_ON_ERROR));
-        $claims = $encode(json_encode([
-            'iss' => 'https://'.$instanceId.'.pushnotifications.pusher.com',
-            'exp' => time() + 300,
-            'n' => bin2hex(random_bytes(16)),
-        ], JSON_THROW_ON_ERROR));
-        $unsigned = $header.'.'.$claims;
-
-        return $unsigned.'.'.$encode(hash_hmac('sha256', $unsigned, $secretKey, true));
     }
 }

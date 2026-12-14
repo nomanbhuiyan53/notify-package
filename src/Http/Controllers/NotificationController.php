@@ -4,7 +4,6 @@ namespace Bytezoro\Notify\Http\Controllers;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Notifications\DatabaseNotification;
 
 class NotificationController
 {
@@ -15,12 +14,28 @@ class NotificationController
             100,
         ));
 
-        $notifications = $request->user()
-            ->notifications()
-            ->latest()
-            ->paginate($perPage);
+        $user = $request->user();
+        $query = $user->notifications()->latest();
 
-        return response()->json($notifications);
+        $status = $request->query('status');
+        if ($status === 'unread' || $request->boolean('unread')) {
+            $query->whereNull('read_at');
+        } elseif ($status === 'read') {
+            $query->whereNotNull('read_at');
+        }
+
+        $notifications = $query->paginate($perPage);
+
+        return response()->json(array_merge($notifications->toArray(), [
+            'unread_count' => $user->unreadNotifications()->count(),
+        ]));
+    }
+
+    public function unreadCount(Request $request): JsonResponse
+    {
+        return response()->json([
+            'unread_count' => $request->user()->unreadNotifications()->count(),
+        ]);
     }
 
     public function markAsRead(Request $request, string $id): JsonResponse
@@ -35,6 +50,18 @@ class NotificationController
         return response()->json(['data' => $notification->fresh()]);
     }
 
+    public function markAsUnread(Request $request, string $id): JsonResponse
+    {
+        $notification = $request->user()
+            ->notifications()
+            ->whereKey($id)
+            ->firstOrFail();
+
+        $notification->markAsUnread();
+
+        return response()->json(['data' => $notification->fresh()]);
+    }
+
     public function markAllAsRead(Request $request): JsonResponse
     {
         $request->user()
@@ -42,5 +69,30 @@ class NotificationController
             ->update(['read_at' => now()]);
 
         return response()->json(['message' => 'All notifications marked as read.']);
+    }
+
+    public function destroy(Request $request, string $id): JsonResponse
+    {
+        $notification = $request->user()
+            ->notifications()
+            ->whereKey($id)
+            ->firstOrFail();
+
+        $notification->delete();
+
+        return response()->json(['message' => 'Notification deleted.']);
+    }
+
+    public function destroyAll(Request $request): JsonResponse
+    {
+        $query = $request->user()->notifications();
+
+        if ($request->query('status') === 'read' || $request->boolean('read_only')) {
+            $query->whereNotNull('read_at');
+        }
+
+        $query->delete();
+
+        return response()->json(['message' => 'Notifications deleted.']);
     }
 }

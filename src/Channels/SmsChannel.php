@@ -2,64 +2,58 @@
 
 namespace Bytezoro\Notify\Channels;
 
-use Bytezoro\Notify\Contracts\ChannelTransport;
-use Bytezoro\Notify\Contracts\ProviderTransport;
-use Bytezoro\Notify\NotificationMessage;
+use Bytezoro\Notify\Channels\Concerns\DispatchesTransport;
 use Bytezoro\Notify\Services\ProviderSettings;
-use InvalidArgumentException;
-use RuntimeException;
+use Illuminate\Notifications\Notification;
 
 class SmsChannel
 {
+    use DispatchesTransport;
+
     public function __construct(protected ProviderSettings $settings)
     {
     }
 
-    public function send(mixed $notifiable, NotificationMessage $notification): void
+    public function send(mixed $notifiable, Notification $notification): void
     {
-        $recipient = $notifiable->routeNotificationFor('sms', $notification);
+        $recipient = $this->normalizeRecipient(
+            $notifiable->routeNotificationFor('sms', $notification),
+            'an SMS',
+        );
 
-        if ($recipient === null || $recipient === '') {
-            throw new InvalidArgumentException('The notifiable does not have an SMS notification route.');
-        }
-
-        $message = $notification->toArray($notifiable);
-
-        $this->transport($recipient, [
-            'body' => $message['body'] ?? $message['title'],
-            'data' => $message['data'],
-        ]);
+        $this->dispatchToTransport('sms', $recipient, $this->resolvePayload($notifiable, $notification));
     }
 
-    protected function transport(mixed $recipient, array $payload): void
+    /**
+     * @return array<string, mixed>
+     */
+    protected function resolvePayload(mixed $notifiable, Notification $notification): array
     {
-        $configuration = $this->settings->configurationForChannel('sms');
+        if (method_exists($notification, 'toSms')) {
+            $sms = $notification->toSms($notifiable);
 
-        if ($configuration === null) {
-            throw new RuntimeException('Configure an SMS provider in the notification settings panel or notifications config.');
+            if (is_string($sms)) {
+                return [
+                    'body' => $sms,
+                    'data' => [],
+                ];
+            }
+
+            if (is_array($sms)) {
+                return [
+                    'body' => (string) ($sms['body'] ?? $sms['message'] ?? $sms['title'] ?? ''),
+                    'data' => is_array($sms['data'] ?? null) ? $sms['data'] : [],
+                ];
+            }
         }
 
-        $instance = app($configuration['transport']);
+        $message = method_exists($notification, 'toArray')
+            ? $notification->toArray($notifiable)
+            : [];
 
-        if ($instance instanceof ProviderTransport) {
-            $instance->sendWithCredentials($recipient, $payload, $configuration['credentials']);
-
-            return;
-        }
-
-        if ($instance instanceof ChannelTransport && $configuration['provider'] === 'custom') {
-            $instance->send($recipient, $payload);
-
-            return;
-        }
-
-        if (! $instance instanceof ChannelTransport) {
-            throw new RuntimeException(sprintf(
-                'The SMS transport [%s] must implement [%s] or [%s].',
-                $configuration['transport'],
-                ProviderTransport::class,
-                ChannelTransport::class,
-            ));
-        }
+        return [
+            'body' => (string) ($message['body'] ?? $message['title'] ?? ''),
+            'data' => is_array($message['data'] ?? null) ? $message['data'] : [],
+        ];
     }
 }

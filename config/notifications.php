@@ -59,6 +59,8 @@ return [
             'ssl_wireless' => [
                 'api_token' => ['label' => 'API Token', 'required' => true, 'secret' => true],
                 'sid' => ['label' => 'SID', 'required' => true],
+                'sender_id' => ['label' => 'Sender ID (optional)', 'required' => false],
+                'endpoint' => ['label' => 'Custom API Endpoint (optional)', 'required' => false],
             ],
         ],
         'push' => [
@@ -144,6 +146,23 @@ return [
             'prefix' => 'api/notification-settings',
             'middleware' => ['api', 'auth', 'can:manage-notification-settings'],
         ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | HTTP client & queue defaults
+    |--------------------------------------------------------------------------
+    */
+    'http' => [
+        'timeout' => (int) env('NOTIFICATIONS_HTTP_TIMEOUT', 10),
+        'retry_times' => (int) env('NOTIFICATIONS_HTTP_RETRY_TIMES', 0),
+        'retry_sleep_ms' => (int) env('NOTIFICATIONS_HTTP_RETRY_SLEEP_MS', 100),
+    ],
+
+    'queue' => [
+        'enabled' => (bool) env('NOTIFICATIONS_QUEUE_ENABLED', false),
+        'connection' => env('NOTIFICATIONS_QUEUE_CONNECTION'),
+        'name' => env('NOTIFICATIONS_QUEUE_NAME'),
     ],
 
     /*

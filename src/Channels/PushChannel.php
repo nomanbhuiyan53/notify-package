@@ -2,59 +2,43 @@
 
 namespace Bytezoro\Notify\Channels;
 
-use Bytezoro\Notify\Contracts\ChannelTransport;
-use Bytezoro\Notify\Contracts\ProviderTransport;
-use Bytezoro\Notify\NotificationMessage;
+use Bytezoro\Notify\Channels\Concerns\DispatchesTransport;
 use Bytezoro\Notify\Services\ProviderSettings;
-use InvalidArgumentException;
-use RuntimeException;
+use Illuminate\Notifications\Notification;
 
 class PushChannel
 {
+    use DispatchesTransport;
+
     public function __construct(protected ProviderSettings $settings)
     {
     }
 
-    public function send(mixed $notifiable, NotificationMessage $notification): void
+    public function send(mixed $notifiable, Notification $notification): void
     {
-        $recipient = $notifiable->routeNotificationFor('push', $notification);
+        $recipient = $this->normalizeRecipient(
+            $notifiable->routeNotificationFor('push', $notification),
+            'a push',
+        );
 
-        if ($recipient === null || $recipient === '') {
-            throw new InvalidArgumentException('The notifiable does not have a push notification route.');
-        }
-
-        $this->transport($recipient, $notification->toArray($notifiable));
+        $this->dispatchToTransport('push', $recipient, $this->resolvePayload($notifiable, $notification));
     }
 
-    protected function transport(mixed $recipient, array $payload): void
+    /**
+     * @return array<string, mixed>
+     */
+    protected function resolvePayload(mixed $notifiable, Notification $notification): array
     {
-        $configuration = $this->settings->configurationForChannel('push');
+        if (method_exists($notification, 'toPush')) {
+            $push = $notification->toPush($notifiable);
 
-        if ($configuration === null) {
-            throw new RuntimeException('Configure a push provider in the notification settings panel or notifications config.');
+            if (is_array($push)) {
+                return $push;
+            }
         }
 
-        $instance = app($configuration['transport']);
-
-        if ($instance instanceof ProviderTransport) {
-            $instance->sendWithCredentials($recipient, $payload, $configuration['credentials']);
-
-            return;
-        }
-
-        if ($instance instanceof ChannelTransport && $configuration['provider'] === 'custom') {
-            $instance->send($recipient, $payload);
-
-            return;
-        }
-
-        if (! $instance instanceof ChannelTransport) {
-            throw new RuntimeException(sprintf(
-                'The push transport [%s] must implement [%s] or [%s].',
-                $configuration['transport'],
-                ProviderTransport::class,
-                ChannelTransport::class,
-            ));
-        }
+        return method_exists($notification, 'toArray')
+            ? $notification->toArray($notifiable)
+            : [];
     }
 }
